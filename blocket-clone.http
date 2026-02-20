@@ -1,0 +1,6 @@
+@blocket_clone_HostAddress = http://localhost:5002
+
+GET {{blocket_clone_HostAddress}}/weatherforecast/
+Accept: application/json
+
+###
