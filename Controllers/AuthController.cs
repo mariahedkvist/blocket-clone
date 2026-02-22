@@ -1,0 +1,71 @@
+using blocket_clone.DTOs;
+using blocket_clone.Entities;
+using blocket_clone.Services;
+using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Mvc;
+
+namespace blocket_clone.Controllers;
+
+[ApiController]
+[Route("api/[controller]")]
+public class AuthController : ControllerBase
+{
+    private readonly AuthService _authService;
+
+    public AuthController(AuthService authService)
+    {
+        _authService = authService;
+    }
+
+    [HttpPost("login")]
+    public async Task<IActionResult> Login([FromBody] LoginRequest req)
+    {
+        try
+        {
+            var tokens = await _authService.Authenticate(req.Email, req.Password);
+            SetRefreshCookie(tokens.refreshToken);
+
+            return Ok(new
+            {
+                AccessToken = tokens.accessToken
+            });
+        }
+        catch (Exception e)
+        {
+            Console.WriteLine(e); // TODO: add logging framework
+            return Unauthorized("Invalid email or password."); // TODO: better error handling
+        }
+    }
+
+    [HttpPost("register")]
+    public async Task<IActionResult> Register([FromBody] RegisterRequest req)
+    {
+        try
+        {
+            var tokens = await _authService.Register(req.Email, req.Password);
+            SetRefreshCookie(tokens.refreshToken);
+            return Ok(new
+            {
+                AccessToken = tokens.accessToken,
+            });
+        }
+        catch (Exception e)
+        {
+            Console.WriteLine(e); // TODO: add logging framework
+            return Unauthorized("Invalid email or password."); // TODO: better error handling
+        }
+    }
+    
+    private void SetRefreshCookie(string refreshToken)
+    {
+        var isProd = Environment.GetEnvironmentVariable("environment") == "Production";
+        Response.Cookies.Append("refreshToken", refreshToken, new CookieOptions
+        {
+            HttpOnly = true,
+            Secure = isProd,
+            SameSite = SameSiteMode.Lax,
+            Expires = DateTime.UtcNow.AddDays(1),
+            Path = "/api/auth/refresh"
+        });
+    }
+}
