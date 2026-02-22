@@ -9,15 +9,19 @@ using Microsoft.IdentityModel.Tokens;
 
 namespace blocket_clone.Services;
 
-public class AuthService(AppDbContext context, IConfiguration configuration)
+public class AuthException(string message) : Exception(message);
+public class InvalidCredentialsException() : AuthException("Invalid credentials");
+public class EmailAlreadyExistsException() : AuthException("Email already exists");
+
+public class AuthService(AppDbContext context, IConfiguration configuration, ILogger<AuthService> logger)
 {
     public async Task<(string accessToken, string refreshToken)> Register(string email, string password)
     {
         email = email.Trim().ToLowerInvariant();
-        var existingUser = await context.Users.FirstOrDefaultAsync(u => u.Email == email);
-        if (existingUser != null)
+        if (await context.Users.FirstOrDefaultAsync(u => u.Email == email) != null)
         {
-            throw new Exception("Email is already registered.");
+            logger.LogInformation("Register failed: Email already exists: {Email}", email);
+            throw new EmailAlreadyExistsException();
         }
         
         var user = new User
@@ -52,7 +56,7 @@ public class AuthService(AppDbContext context, IConfiguration configuration)
         return Convert.ToBase64String(RandomNumberGenerator.GetBytes(64));
     }
 
-    public string GenerateJwt(User user)
+    private string GenerateJwt(User user)
     {
         var jwtSettings = configuration.GetSection("Jwt");
         var key = Encoding.UTF8.GetBytes(jwtSettings["Key"]!);
@@ -82,7 +86,8 @@ public class AuthService(AppDbContext context, IConfiguration configuration)
         var user = await context.Users.FirstOrDefaultAsync(u => u.Email == email);
         if (user == null || !BCrypt.Net.BCrypt.Verify(password, user.PasswordHash))
         {
-            throw new Exception("Invalid email or password.");
+            logger.LogInformation("Login failed: user not found {Email}", email);
+            throw new InvalidCredentialsException();
         }
         
         return await IssueTokens(user);

@@ -1,7 +1,5 @@
 using blocket_clone.DTOs;
-using blocket_clone.Entities;
 using blocket_clone.Services;
-using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 
 namespace blocket_clone.Controllers;
@@ -11,10 +9,12 @@ namespace blocket_clone.Controllers;
 public class AuthController : ControllerBase
 {
     private readonly AuthService _authService;
+    private readonly ILogger<AuthController> _logger;
 
-    public AuthController(AuthService authService)
+    public AuthController(AuthService authService, ILogger<AuthController> logger)
     {
         _authService = authService;
+        _logger = logger;
     }
 
     [HttpPost("login")]
@@ -30,10 +30,14 @@ public class AuthController : ControllerBase
                 AccessToken = tokens.accessToken
             });
         }
+        catch (InvalidCredentialsException)
+        {
+            return Unauthorized("Invalid email or password.");
+        }
         catch (Exception e)
         {
-            Console.WriteLine(e); // TODO: add logging framework
-            return Unauthorized("Invalid email or password."); // TODO: better error handling
+            _logger.LogError(e, "Unexpected error during login for email {Email}", req.Email);
+            return StatusCode(500, "An unexpected error occurred.");
         }
     }
 
@@ -49,10 +53,14 @@ public class AuthController : ControllerBase
                 AccessToken = tokens.accessToken,
             });
         }
+        catch (EmailAlreadyExistsException)
+        {
+            return Conflict("An account with this email already exists.");
+        }
         catch (Exception e)
         {
-            Console.WriteLine(e); // TODO: add logging framework
-            return Unauthorized("Invalid email or password."); // TODO: better error handling
+            _logger.LogError(e, "Unexpected error during register for email {Email}", req.Email);
+            return StatusCode(500, "An unexpected error occurred.");
         }
     }
     
