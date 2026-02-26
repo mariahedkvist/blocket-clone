@@ -37,9 +37,15 @@ public class AuthService(AppDbContext context, IConfiguration configuration, ILo
         
         return await IssueTokens(user);
     }
+
+    public async Task<User?> UserByEmail(string email)
+    {
+        return await context.Users.FirstOrDefaultAsync(u => u.Email == email);
+    }
     
     private async Task<(string accessToken, string refreshToken)> IssueTokens(User user)
     {
+        // TODO: hash refresh tokens before store
         var accessToken = GenerateJwt(user);
 
         var refreshToken = GenerateRefreshToken();
@@ -49,6 +55,18 @@ public class AuthService(AppDbContext context, IConfiguration configuration, ILo
         await context.SaveChangesAsync();
 
         return (accessToken, refreshToken);
+    }
+    
+    public async Task<(string accessToken, string refreshToken)> RefreshTokens(string refreshToken)
+    {
+        var user = await context.Users.FirstOrDefaultAsync(u => u.RefreshToken == refreshToken);
+        if (user == null || user.RefreshTokenExpires < DateTime.UtcNow)
+        {
+            logger.LogInformation("Refresh token failed: invalid or expired token");
+            throw new UnauthorizedAccessException();
+        }
+
+        return await IssueTokens(user);
     }
     
     private static string GenerateRefreshToken()

@@ -1,5 +1,7 @@
+using System.Security.Claims;
 using blocket_clone.DTOs;
 using blocket_clone.Services;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 
 namespace blocket_clone.Controllers;
@@ -60,6 +62,60 @@ public class AuthController : ControllerBase
         catch (Exception e)
         {
             _logger.LogError(e, "Unexpected error during register for email {Email}", req.Email);
+            return StatusCode(500, "An unexpected error occurred.");
+        }
+    }
+    
+    [HttpGet("me")]
+    [Authorize]
+    public async Task<IActionResult> Me()
+    {
+        var email = User.Claims.FirstOrDefault(c => c.Type == ClaimTypes.Email)?.Value;
+        if (email == null)
+        {
+            return Unauthorized();
+        }
+
+        var user = await _authService.UserByEmail(email);
+        if (user == null)
+        {
+            return Unauthorized();
+        }
+
+        var dto = new UserDto
+        {
+            Id = user.Id,
+            Email = user.Email,
+            CreatedAt = user.CreatedAt
+        };
+        
+        return Ok(dto);
+    }
+    
+    [HttpPost("refresh")]
+    public async Task<IActionResult> Refresh()
+    {
+        if (!Request.Cookies.TryGetValue("refreshToken", out var refreshToken))
+        {
+            return Unauthorized("No refresh token provided.");
+        }
+
+        try
+        {
+            var tokens = await _authService.RefreshTokens(refreshToken);
+            SetRefreshCookie(tokens.refreshToken);
+            return Ok(new
+            {
+                AccessToken = tokens.accessToken
+            });
+        }
+        catch (UnauthorizedAccessException)
+        {
+            return Unauthorized("Invalid refresh token.");
+        }
+        catch (Exception e)
+        {
+            _logger.LogError(e, "Unexpected error during token refresh");
             return StatusCode(500, "An unexpected error occurred.");
         }
     }
